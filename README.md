@@ -12,7 +12,7 @@ Tinta does not replace KOReader or change its files. Every control drives KORead
 
 This was built and tested for one device: a Kobo Libra Colour running KOReader v2026.03.
 
-- Almost all testing was done in a headless KOReader emulator at the Libra Colour's resolution (about 235 automated checks, see [docs/testing.md](docs/testing.md)).
+- Almost all testing was done in a headless KOReader emulator at the Libra Colour's resolution (about 245 automated checks, see [docs/testing.md](docs/testing.md)).
 - On the real device, Home, the quick panel, the book menu and the settings have been used, but not every feature has been confirmed there. The power-button actions, auto-rotate, the sync prompt and notes sync in particular were only tested with stand-ins or in the emulator.
 - Other devices are untested. Tinta hides what a device lacks (light, warmth, Wi-Fi, buttons, motion sensor), but the layout assumes a 3:4 touch screen.
 
@@ -77,7 +77,7 @@ Once the server has it, there is nothing to set up on the Kobo: Tinta uses the p
 Readers running [CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader) firmware keep highlights as "clippings" and can sync them. The same server add-on speaks that part of their protocol, and Tinta translates between the two kinds of highlight:
 
 - A clipping made on the CrossPoint reader becomes a real highlight in KOReader, on the same words. Tinta finds it by its text, in the chapter the clipping names.
-- A highlight made in KOReader appears in the CrossPoint reader's Clippings list, with its text and chapter. It is not painted on the page there: KOReader cannot tell that reader which words it covers on its screen.
+- A highlight made in KOReader becomes a clipping on the CrossPoint reader: listed under Clippings and painted on the page. Tinta works out where the text sits in the chapter file the way CrossPoint counts it. CrossPoint has one highlight style, so colours and notes stay on the KOReader side. If Tinta cannot find the text in the chapter file, the clipping is still listed but not painted.
 - Deleting on either side deletes on the other.
 
 On the CrossPoint reader, in **Settings › CrossPoint Sync**, point it at your sync server with the same login, set document matching to **Binary** (KOReader's default), and turn **Sync Clippings** on. Clippings then sync with that reader's manual progress sync. Only EPUBs, and only the same file on both.

@@ -248,7 +248,11 @@ function notesync.run(reader)
     if type(known) == "table" then
         for id in pairs(known) do
             if not have[id] and not pending[id] then
-                pending[id] = stamp
+                -- "Removed now", but never earlier than the copy that was
+                -- removed: a note can carry a time from a clock that runs
+                -- ahead, and the removal must still win over it.
+                local was = type(known[id]) == "string" and known[id] or ""
+                pending[id] = was > stamp and was or stamp
                 sent = sent + 1
             end
         end

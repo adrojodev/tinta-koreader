@@ -12,10 +12,11 @@ So this does the translating, on the KOReader side:
 
   - a clipping from the server becomes a real highlight here, by finding its
     text in the chapter it names;
-  - a highlight made here goes up as a clipping, with its chapter and text.
-    On a CrossPoint reader it shows in the Clippings list. It is not painted
-    on the page there, because we cannot tell that reader which words it
-    covers on its layout;
+  - a highlight made here goes up as a clipping, with its chapter, its text,
+    and where that text starts and ends counted in characters of the chapter
+    file. That count is the one position CrossPoint keeps that does not
+    depend on its screen, so the reader can paint the highlight on the right
+    words (see `offsets` below);
   - deleting on either side deletes on the other.
 
 It runs as the first step of a notes sync (notesync.lua), and does nothing
@@ -68,8 +69,168 @@ local function fragmentOf(xp)
     return tonumber(tostring(xp):match("^/body/DocFragment%[(%d+)%]"))
 end
 
+-- --- positions a CrossPoint reader understands ------------------------------
+--
+-- CrossPoint numbers every character of a chapter: the count of characters of
+-- text inside <body> of the chapter's file, as written in the file (line
+-- breaks and indentation between tags included), leaving out <head>, <style>,
+-- <script>, <title> and <rp>. A clipping's start_offset / end_offset are such
+-- numbers, and the reader paints every word that falls between them.
+--
+-- To get them for a highlight we read the same file out of the EPUB, make the
+-- same text, and find the highlight's words in it.
+
+local HIDDEN = { head = true, style = true, script = true, title = true, rp = true }
+
+local function decode(text)
+    if not text:find("&", 1, true) then return text end
+    local ok, out = pcall(require("util").htmlEntitiesToUtf8, text)
+    return ok and type(out) == "string" and out or text
+end
+
+--- The text CrossPoint counts in one chapter file.
+function clipsync.bodyText(raw)
+    raw = raw:gsub("\r\n", "\n"):gsub("\r", "\n")   -- as an XML parser hands it over
+    local out, inside, hidden, pos = {}, false, 0, 1
+    local function text(chunk)
+        if inside and hidden == 0 and chunk ~= "" then table.insert(out, decode(chunk)) end
+    end
+    while true do
+        local lt = raw:find("<", pos, true)
+        if not lt then text(raw:sub(pos)) break end
+        text(raw:sub(pos, lt - 1))
+        if raw:sub(lt, lt + 3) == "<!--" then
+            local stop = select(2, raw:find("-->", lt + 4, true))
+            if not stop then break end
+            pos = stop + 1
+        elseif raw:sub(lt, lt + 8) == "<![CDATA[" then
+            local start, stop = raw:find("]]>", lt + 9, true)
+            if not start then break end
+            if inside and hidden == 0 then table.insert(out, raw:sub(lt + 9, start - 1)) end
+            pos = stop + 1
+        else
+            local gt = raw:find(">", lt + 1, true)
+            if not gt then break end
+            local closing, name = raw:match("^<(/?)([%w:_%-]+)", lt)
+            if name then
+                name = name:lower()
+                local empty = raw:sub(gt - 1, gt - 1) == "/"
+                if name == "body" then
+                    inside = closing == ""
+                elseif inside and not empty then
+                    if closing == "/" then
+                        if hidden > 0 then hidden = hidden - 1 end
+                    elseif hidden > 0 or HIDDEN[name] then
+                        hidden = hidden + 1
+                    end
+                end
+            end
+            pos = gt + 1
+        end
+    end
+    return table.concat(out)
+end
+
+local function countChars(text)
+    return select(2, text:gsub("[^\128-\191]", ""))
+end
+
+-- The files of the book in reading order, as paths inside the EPUB.
+local function spineFiles(doc)
+    local container = doc:getDocumentFileContent("META-INF/container.xml")
+    local opf_path = container and container:match('full%-path%s*=%s*["\']([^"\']+)')
+    local opf = opf_path and doc:getDocumentFileContent(opf_path)
+    if not opf then return nil end
+    local dir = opf_path:match("^(.*/)") or ""
+    local hrefs = {}
+    for tag in opf:gmatch("<[%w:]*item%s[^>]*>") do
+        local id = tag:match('%sid%s*=%s*["\']([^"\']+)')
+        local href = tag:match('%shref%s*=%s*["\']([^"\']+)')
+        if id and href then hrefs[id] = href end
+    end
+    local files = {}
+    for tag in opf:gmatch("<[%w:]*itemref%s[^>]*>") do
+        local idref = tag:match('%sidref%s*=%s*["\']([^"\']+)')
+        local href = idref and hrefs[idref]
+        if not href then return nil end
+        href = decode(href):gsub("#.*$", ""):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+        local path = dir .. href
+        local again = 1
+        while again > 0 do path, again = path:gsub("[^/]+/%.%./", "", 1) end
+        table.insert(files, (path:gsub("^%./", "")))
+    end
+    return files
+end
+
+local function quoted(word)
+    return (word:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+end
+
+--- Where a highlight starts and ends, as CrossPoint counts. `cache` is kept
+-- for one sync, so each chapter file is read once. Returns two numbers, or nil.
+function clipsync.offsets(reader, item, cache)
+    local doc = reader.document
+    local fragment = fragmentOf(item.pos0)
+    if not fragment or fragmentOf(item.pos1) ~= fragment then return nil end
+    if cache.files == nil then
+        local ok, files = pcall(spineFiles, doc)
+        cache.files = ok and files or false
+    end
+    local file = cache.files and cache.files[fragment]
+    if not file then return nil end
+    cache.text = cache.text or {}
+    if cache.text[fragment] == nil then
+        local ok, raw = pcall(doc.getDocumentFileContent, doc, file)
+        -- a no-break space is one character either way; as a plain space it is found like one
+        cache.text[fragment] = ok and type(raw) == "string" and clipsync.bodyText(raw):gsub("\194\160", " ") or false
+    end
+    local body = cache.text[fragment]
+    if not body or body == "" then return nil end
+
+    local want = item.text:gsub("\194\160", " "):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+    local words = {}
+    for word in want:gmatch("%S+") do table.insert(words, quoted(word)) end
+    if #words == 0 then return nil end
+    -- the first and last few words, with any run of white space between them
+    local head = table.concat(words, "%s+", 1, math.min(#words, 6))
+    local tail = table.concat(words, "%s+", math.max(1, #words - 5), #words)
+
+    -- about how far into the chapter it should be, to choose between repeats
+    local expected
+    pcall(function()
+        local first = doc:getPosFromXPointer("/body/DocFragment[" .. fragment .. "]/body")
+        local after = "/body/DocFragment[" .. (fragment + 1) .. "]/body"
+        local last = doc:isXPointerInDocument(after) and doc:getPosFromXPointer(after) or doc.info.doc_height
+        expected = (doc:getPosFromXPointer(item.pos0) - first) / math.max(1, last - first)
+    end)
+
+    local best, best_distance
+    local from = 1
+    for _ = 1, 50 do
+        local s0 = body:find(head, from)
+        if not s0 then break end
+        local search_from = s0
+        for _ = 1, 20 do
+            local t0, t1 = body:find(tail, search_from)
+            if not t0 or t0 - s0 > #want * 3 + 200 then break end
+            if body:sub(s0, t1):gsub("%s+", " ") == want then
+                local distance = expected and math.abs(s0 / #body - expected) or 0
+                if not best or distance < best_distance then
+                    best, best_distance = { s0, t1 }, distance
+                end
+                break
+            end
+            search_from = t0 + 1
+        end
+        from = s0 + 1
+    end
+    if not best then return nil end
+    local start = countChars(body:sub(1, best[1] - 1))
+    return start, start + countChars(body:sub(best[1], best[2]))
+end
+
 -- A highlight made here, in the shape the clippings API takes.
-local function toClip(reader, item, id)
+local function toClip(reader, item, id, cache)
     local doc = reader.document
     local fragment = fragmentOf(item.pos0)
     if not fragment then return nil end
@@ -94,6 +255,13 @@ local function toClip(reader, item, id)
         created_at = timeOf(item.datetime) or os.time(),
         layout_signature = 0,
     }
+    -- Only the whole text can be placed: a cut-off one would end in the wrong spot.
+    if clip.text == item.text then
+        local ok, start, stop = pcall(clipsync.offsets, reader, item, cache)
+        if ok and start and stop and stop > start then
+            clip.start_offset, clip.end_offset = start, stop
+        end
+    end
     if type(item.note) == "string" and item.note ~= "" and #item.note <= 4096 then clip.note = item.note end
     if type(item.color) == "string" then clip.color = item.color end
     return clip
@@ -348,14 +516,21 @@ function clipsync.run(reader, target, request)
     end
 
     -- made here: send up
+    local cache = {}
     for id, item in pairs(mine) do
-        if not remote[id] then
-            local clip = toClip(reader, item, id)
+        local there = remote[id]
+        if not there then
+            local clip = toClip(reader, item, id, cache)
             if clip then
                 table.insert(upload, clip)
                 item.tinta_clip = id   -- the id stays even if the text is edited later
                 sent = sent + 1
             end
+        elseif there.layout_signature == 0 and type(there.start_offset) ~= "number" then
+            -- one of ours that went up without a position (an earlier Tinta,
+            -- or the text was not found then): try to give it one now
+            local clip = toClip(reader, item, id, cache)
+            if clip and clip.start_offset then table.insert(upload, clip) end
         end
     end
 

@@ -118,7 +118,37 @@ T.step(function()
         and up.note == "my note" and up.created_at == os.time{ year = 2026, month = 5, day = 1, hour = 12 })
     check("with page hints a CrossPoint reader accepts",
         up and up.pages >= 1 and up.start_page < up.pages and up.end_page >= up.start_page
-        and up.layout_signature == 0 and type(up.start_offset) ~= "number" and #mine.tinta_clip == 16)
+        and up.layout_signature == 0 and #mine.tinta_clip == 16)
+    check("and with its place in the chapter file, in characters",
+        up and type(up.start_offset) == "number" and type(up.end_offset) == "number"
+        and up.end_offset - up.start_offset >= select(2, text:gsub("[^\128-\191]", "")))
+
+    -- one that went up without a place (as Tinta 0.10.0 sent them) gets one
+    local bare = {}
+    for k, v in pairs(up) do bare[k] = v end
+    bare.id, bare.start_offset, bare.end_offset, bare.revision, bare.updated_at = "0123456789abcdef", nil, nil, nil, nil
+    put{ bare }
+    local saved = mine.tinta_clip
+    mine.tinta_clip = "0123456789abcdef"
+    put{ { id = saved, deleted = 1 } }
+    reader.doc_settings:saveSetting("tinta_synced_clips", { ["0123456789abcdef"] = true })
+    result = notesync.run(reader)
+    local fixed = remote()["0123456789abcdef"]
+    check("a clipping of ours without a place is given one",
+        result.ok and fixed and fixed.start_offset == up.start_offset and fixed.end_offset == up.end_offset)
+
+    -- a note dated by a clock that runs ahead can still be deleted
+    local f0, f1, ftext = words(doc:getPageXPointer(page + 3), 5)
+    local ahead = os.date("%Y-%m-%d %H:%M:%S", os.time() + 3 * 3600)
+    reader.annotation:addItem{ datetime = ahead, drawer = "lighten", text = ftext, page = f0, pos0 = f0, pos1 = f1 }
+    notesync.run(reader)
+    for index, item in ipairs(list) do
+        if item.datetime == ahead then table.remove(list, index) break end
+    end
+    notesync.run(reader)
+    result = notesync.run(reader)
+    check("a deleted highlight dated in the future stays deleted",
+        result.ok and not find(function(i) return i.datetime == ahead end))
 
     -- deleted on the CrossPoint reader
     put{ { id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", deleted = 1 } }
@@ -135,11 +165,14 @@ T.step(function()
         result.ok and remote()["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"].deleted == 1 and #list == 1)
     result = notesync.run(reader)
     check("and nothing comes back", result.ok and #list == 1 and result.added == 0)
+    mine = list[1]
 
     -- a second KOReader device gets the highlight through notes sync, not twice
     local _, notes = notesync.request("GET", target.url, AUTH)
     local count = 0
-    for _, note in ipairs(notes.notes) do if note.data.tinta_clip == mine.tinta_clip then count = count + 1 end end
+    for _, note in ipairs(notes.notes) do
+        if note.data.datetime == "2026-05-01 12:00:00" and type(note.data.tinta_clip) == "string" then count = count + 1 end
+    end
     check("the highlight is in notes sync once, with its clipping id", count == 1)
     clearList()
 end)
@@ -182,6 +215,16 @@ for _, entry in ipairs(extra or {}) do
             local same = got == flat(clip.text)
             check(name .. ": \"" .. clip.text:sub(1, 28) .. "…\" covers its text", same)
             if item and not same then io.stderr:write("  GOT  " .. tostring(got) .. "\n  WANT " .. flat(clip.text) .. "\n") end
+            -- the reader's own numbers are the answer sheet for ours
+            if item and clip.start_offset then
+                local start, stop = clipsync.offsets(reader, item, {})
+                check(name .. ": and we count its place as the reader did",
+                    start == clip.start_offset and stop == clip.end_offset)
+                if start ~= clip.start_offset then
+                    io.stderr:write("  GOT  " .. tostring(start) .. " " .. tostring(stop) .. "  WANT "
+                        .. clip.start_offset .. " " .. clip.end_offset .. "\n")
+                end
+            end
         end
         if #list > 0 then reader:handleEvent(require("ui/event"):new("GotoXPointer", list[1].pos0)) end
     end)
