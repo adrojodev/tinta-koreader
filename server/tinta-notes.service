@@ -1,0 +1,19 @@
+[Unit]
+Description=Tinta notes (highlights and notes next to a KOReader sync server)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/tinta-notes/tinta_notes.py
+Environment=TINTA_NOTES_PORT=17201
+Environment=TINTA_NOTES_DIR=/var/lib/tinta-notes
+Environment=TINTA_KOSYNC_URL=http://127.0.0.1:17200
+DynamicUser=yes
+StateDirectory=tinta-notes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

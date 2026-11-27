@@ -675,6 +675,12 @@ function BookMenu:notesTab()
     if require("tinta/actions").exists("export_current_notes") then
         table.insert(tiles, self:tile("send", "Export notes", function() self:leaveFor("ExportCurrentNotes") end))
     end
+    if require("tinta/notesync").available(reader) then
+        table.insert(tiles, self:tile("sync", "Sync notes", function()
+            require("tinta/app").closeBookMenu()
+            require("tinta/notesync").syncNow(reader)
+        end))
+    end
     table.insert(tiles, self:tile("book", "Dictionary", function() self:leaveFor("ShowDictionaryLookup") end))
     table.insert(column, self:tileGrid(tiles))
     table.insert(column, VerticalSpan:new{ width = S(6) })

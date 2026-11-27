@@ -75,6 +75,13 @@ function transfer.new()
                     table.insert(sync, { label = "Reading progress", value = "Open a book to sync it" })
                 end
             end
+            if in_reader and require("tinta/notesync").available(require("apps/reader/readerui").instance) then
+                table.insert(sync, { label = "Highlights and notes", value = "Sync this book now",
+                    callback = function()
+                        require("tinta/app").closeAll()
+                        require("tinta/notesync").syncNow(require("apps/reader/readerui").instance)
+                    end })
+            end
             if actions.exists("stats_sync") then
                 table.insert(sync, { label = "Reading statistics", value = "Sync now",
                     callback = open({ stats_sync = true }) })

@@ -11,6 +11,9 @@ This only changes that one case, and only for a sync you started yourself
 closes is untouched, and so is everything the plugin does once the server
 does have a position.
 
+A sync you start yourself also takes the book's highlights and notes along,
+when your server can store them: see notesync.lua.
+
 How: the sync plugin fetches the position through its KOSyncClient, which
 hands the server's answer to a callback. Tinta looks at that answer first.
 ]]
@@ -57,6 +60,20 @@ function sync.install(reader)
             local ok, err = pcall(original, self, ensure_networking, interactive)
             user_asked = false
             if not ok then error(err, 0) end
+            if interactive then
+                ui.try("syncing notes too", require("tinta/notesync").alongside, reader)
+            end
+        end
+        -- A push the user asked for takes the notes along as well.
+        local push = kosync.updateProgress
+        if type(push) == "function" then
+            kosync.updateProgress = function(self, ensure_networking, interactive, ...)
+                local results = { push(self, ensure_networking, interactive, ...) }
+                if interactive then
+                    ui.try("syncing notes too", require("tinta/notesync").alongside, reader)
+                end
+                return unpack(results)
+            end
         end
     end
 

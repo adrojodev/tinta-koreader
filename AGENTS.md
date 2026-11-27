@@ -47,10 +47,12 @@ tinta.koplugin/
     home.lua  panel.lua  bookmenu.lua  fontpicker.lua  library.lua  files.lua
     contents.lua  bookmap.lua  highlights.lua  bookactions.lua
     settings.lua  transfer.lua  power.lua  sync.lua  toast.lua
+    notesync.lua    highlights, notes and bookmarks to and from the Tinta notes service
     bookopts.lua    reads and sets KOReader's own text / layout options
     skin.lua        Tinta's look for KOReader's own screens, and the hooks that swap screens
   fonts/  icons/
 emu/                test scripts and the emulator driver
+server/             Tinta notes: the optional add-on for a self-hosted sync server (one Python file)
 docs/testing.md     how to run them
 ```
 
@@ -78,6 +80,12 @@ These each cost a failed attempt. They hold for v2026.03.
 - **Fonts:** `Font:getFace(name, size)` scales `size` by the screen; `ui.face` undoes that to get an exact pixel size. A font outside KOReader's font folder is addressed relative to it (`../plugins/...`).
 - **The dictionary window asks plugins for button changes** through the `DictButtonsReady` event; that is where Tinta re-arranges them.
 - **Highlight colour and style** are applied inside functions that first show a dialog. Tinta answers that dialog itself (see `applyColor` in `highlights.lua`) so KOReader's code still does the change.
+
+## Notes sync
+
+`notesync.lua` sends the open book's annotations to `<sync server>/tinta/notes/<book id>` and makes the local list match the merged answer. The service is `server/tinta_notes.py`; `server/README.md` has the install steps. Installing it changes the user's server (a systemd service and a web server route): **ask first**, back up the web server config, and check it (`nginx -t`) before reloading. Do not touch the sync server itself.
+
+A note's id is its creation time, and never changes; `datetime_updated` decides which copy is newer. The ids a device had at its last sync are kept in the book's own settings (`tinta_synced_notes`), which is how a local deletion is told apart from a note that is new on the server.
 
 ## Testing without a device
 

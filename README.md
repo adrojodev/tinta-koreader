@@ -12,8 +12,8 @@ Tinta does not replace KOReader or change its files. Every control drives KORead
 
 This was built and tested for one device: a Kobo Libra Colour running KOReader v2026.03.
 
-- Almost all testing was done in a headless KOReader emulator at the Libra Colour's resolution (about 190 automated checks, see [docs/testing.md](docs/testing.md)).
-- On the real device, Home, the quick panel, the book menu and the settings have been used, but not every feature has been confirmed there. The power-button actions, auto-rotate and the sync prompt in particular were only tested with stand-ins.
+- Almost all testing was done in a headless KOReader emulator at the Libra Colour's resolution (about 215 automated checks, see [docs/testing.md](docs/testing.md)).
+- On the real device, Home, the quick panel, the book menu and the settings have been used, but not every feature has been confirmed there. The power-button actions, auto-rotate, the sync prompt and notes sync in particular were only tested with stand-ins or in the emulator.
 - Other devices are untested. Tinta hides what a device lacks (light, warmth, Wi-Fi, buttons, motion sensor), but the layout assumes a 3:4 touch screen.
 
 Use it knowing that. Keep a backup of `settings.reader.lua` before you start.
@@ -30,6 +30,7 @@ Use it knowing that. Keep a backup of `settings.reader.lua` before you start.
 | **Files** | Folders first, then books. |
 | **Contents and Book map** | Chapters as a list; the map shows each chapter as a bar sized to its length, filled where you've read. |
 | **Highlights** | Selecting text opens a sheet of actions. Tapping a highlight lets you change its colour and style in place, add a note, move its ends or delete it. |
+| **Notes sync** | Highlights, notes and bookmarks follow you between devices, through your own KOReader sync server. Needs a small add-on on that server: see [server/](server/README.md). |
 | **Power button** | Choose what a tap, a double tap and a hold each do. |
 | **Sleep screen** | Choose the cover, an image, a random image from a folder, or your reading progress. |
 | **Messages** | One toast at the top instead of boxes stacking mid-screen. Questions are bottom sheets. |
@@ -62,6 +63,17 @@ Delete `.adds/koreader/plugins/tinta.koplugin` and restart KOReader. Tinta's own
 
 KOReader's menus stay reachable: there is a "KOReader menu" button in the quick panel and rows for it in the book menu and in Settings.
 
+## Syncing highlights and notes
+
+KOReader's progress sync only carries your reading position. Tinta can carry the book's highlights, notes and bookmarks too, if you run your own sync server and add the small service in [server/](server/README.md) to it. The public KOReader server cannot store them.
+
+Once the server has it, there is nothing to set up on the Kobo: Tinta uses the progress sync login.
+
+- **Sync now** (quick panel) syncs your position and then the notes.
+- **Sync notes** in the book menu's Notes tab syncs only the notes, and always tells you how it went.
+
+Each book is synced when you ask, while it is open. A note changed on two devices keeps the most recent change; a note deleted on one device is deleted on the others at their next sync. The book must be the same file on each device, as with progress sync.
+
 ## Known limits
 
 - **USB storage screens** are drawn by a separate program that runs after KOReader exits. Tinta cannot restyle them.
@@ -69,6 +81,7 @@ KOReader's menus stay reachable: there is a "KOReader menu" button in the quick 
 - **Page-turn buttons:** only swapping the two is offered. Hold and both-together actions are not built.
 - **Alignment and hyphenation** are still in KOReader's menu.
 - **Library** has no Series or Collections tabs.
+- **Notes sync** runs when you ask, not on its own, and relies on each device's clock to tell which change is newer.
 - **English only.**
 
 ## For AI coding agents
