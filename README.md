@@ -40,7 +40,7 @@ Use it knowing that. Keep a backup of `settings.reader.lua` before you start.
 
 1. Install [KOReader](https://github.com/koreader/koreader/wiki/Installation-on-Kobo-devices) on your Kobo if you haven't. Tinta was built against **v2026.03**.
 2. Connect the Kobo to a computer by USB.
-3. Copy the `tinta.koplugin` folder from this repository into `.adds/koreader/plugins/` on the Kobo. (`.adds` is hidden; on macOS press Cmd+Shift+. in Finder to show it.)
+3. Download `tinta.koplugin-vX.Y.Z.zip` from the [latest release](https://github.com/adrojodev/tinta-koreader/releases/latest), unzip it, and copy the `tinta.koplugin` folder into `.adds/koreader/plugins/` on the Kobo. (`.adds` is hidden; on macOS press Cmd+Shift+. in Finder to show it.)
 4. Eject the Kobo and start KOReader.
 
 Two optional steps make Tinta the first thing you see:
