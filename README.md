@@ -12,7 +12,7 @@ Tinta does not replace KOReader or change its files. Every control drives KORead
 
 This was built and tested for one device: a Kobo Libra Colour running KOReader v2026.03.
 
-- Almost all testing was done in a headless KOReader emulator at the Libra Colour's resolution (about 215 automated checks, see [docs/testing.md](docs/testing.md)).
+- Almost all testing was done in a headless KOReader emulator at the Libra Colour's resolution (about 235 automated checks, see [docs/testing.md](docs/testing.md)).
 - On the real device, Home, the quick panel, the book menu and the settings have been used, but not every feature has been confirmed there. The power-button actions, auto-rotate, the sync prompt and notes sync in particular were only tested with stand-ins or in the emulator.
 - Other devices are untested. Tinta hides what a device lacks (light, warmth, Wi-Fi, buttons, motion sensor), but the layout assumes a 3:4 touch screen.
 
@@ -30,7 +30,7 @@ Use it knowing that. Keep a backup of `settings.reader.lua` before you start.
 | **Files** | Folders first, then books. |
 | **Contents and Book map** | Chapters as a list; the map shows each chapter as a bar sized to its length, filled where you've read. |
 | **Highlights** | Selecting text opens a sheet of actions. Tapping a highlight lets you change its colour and style in place, add a note, move its ends or delete it. |
-| **Notes sync** | Highlights, notes and bookmarks follow you between devices, through your own KOReader sync server. Needs a small add-on on that server: see [server/](server/README.md). |
+| **Notes sync** | Highlights, notes and bookmarks follow you between devices, through your own KOReader sync server. Highlights are also shared with readers running CrossPoint firmware (Xteink, BOOX Picco), where they are called clippings. Needs a small add-on on that server: see [server/](server/README.md). |
 | **Power button** | Choose what a tap, a double tap and a hold each do. |
 | **Sleep screen** | Choose the cover, an image, a random image from a folder, or your reading progress. |
 | **Messages** | One toast at the top instead of boxes stacking mid-screen. Questions are bottom sheets. |
@@ -71,6 +71,16 @@ Once the server has it, there is nothing to set up on the Kobo: Tinta uses the p
 
 - **Sync now** (quick panel) syncs your position and then the notes.
 - **Sync notes** in the book menu's Notes tab syncs only the notes, and always tells you how it went.
+
+### With a CrossPoint reader
+
+Readers running [CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader) firmware keep highlights as "clippings" and can sync them. The same server add-on speaks that part of their protocol, and Tinta translates between the two kinds of highlight:
+
+- A clipping made on the CrossPoint reader becomes a real highlight in KOReader, on the same words. Tinta finds it by its text, in the chapter the clipping names.
+- A highlight made in KOReader appears in the CrossPoint reader's Clippings list, with its text and chapter. It is not painted on the page there: KOReader cannot tell that reader which words it covers on its screen.
+- Deleting on either side deletes on the other.
+
+On the CrossPoint reader, in **Settings › CrossPoint Sync**, point it at your sync server with the same login, set document matching to **Binary** (KOReader's default), and turn **Sync Clippings** on. Clippings then sync with that reader's manual progress sync. Only EPUBs, and only the same file on both.
 
 Each book is synced when you ask, while it is open. A note changed on two devices keeps the most recent change; a note deleted on one device is deleted on the others at their next sync. The book must be the same file on each device, as with progress sync.
 

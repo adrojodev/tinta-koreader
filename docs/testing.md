@@ -33,19 +33,28 @@ emu/run.sh t-sync.lua      # the first-save offer, against a pretend sync server
 emu/run.sh t-rotate.lua    # rotation from every Tinta screen, and the tile
 emu/run.sh t-sleep.lua     # the sleep screen picker and image chooser
 emu/run.sh t-notes.lua     # notes sync, against a local copy of the notes service (see below)
+emu/run.sh t-clips.lua     # highlights to and from CrossPoint clippings, same service
 ```
 
 Each prints `PASS` / `FAIL` lines and a `RESULT` line, and copies screenshots to `emu/shots/`.
 
 Several tests tap things by the text they show, including chapter titles from the book they were written against. With your own books, expect to change those titles.
 
-`t-notes.lua` talks to the real notes service, running on the test machine with logins switched off and an empty folder. Start it there before each run:
+`t-notes.lua` and `t-clips.lua` talk to the real notes service, running on the test machine with logins switched off and an empty folder. Start it there before each run:
 
 ```sh
 rm -rf /tmp/tinta-notes-test
 TINTA_NOTES_PORT=17299 TINTA_NOTES_AUTH=off TINTA_NOTES_DIR=/tmp/tinta-notes-test \
   python3 server/tinta_notes.py &
 ```
+
+The service has its own tests, which need nothing but Python. They include a stand-in for a CrossPoint reader that follows the firmware's sync steps and refuses the answers the firmware would refuse:
+
+```sh
+python3 server/test_tinta_notes.py
+```
+
+`t-clips.lua` makes its clippings from the open book's own text. To try clippings taken from a real CrossPoint reader, put them in `clips-extra.json` next to the test scripts on the test machine; the format is described at the top of `t-clips.lua`.
 
 ## How it works
 

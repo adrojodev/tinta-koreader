@@ -48,6 +48,7 @@ tinta.koplugin/
     contents.lua  bookmap.lua  highlights.lua  bookactions.lua
     settings.lua  transfer.lua  power.lua  sync.lua  toast.lua
     notesync.lua    highlights, notes and bookmarks to and from the Tinta notes service
+    clipsync.lua    highlights to and from CrossPoint readers' "clippings" (first step of a notes sync)
     bookopts.lua    reads and sets KOReader's own text / layout options
     skin.lua        Tinta's look for KOReader's own screens, and the hooks that swap screens
   fonts/  icons/
@@ -86,6 +87,8 @@ These each cost a failed attempt. They hold for v2026.03.
 `notesync.lua` sends the open book's annotations to `<sync server>/tinta/notes/<book id>` and makes the local list match the merged answer. The service is `server/tinta_notes.py`; `server/README.md` has the install steps. Installing it changes the user's server (a systemd service and a web server route): **ask first**, back up the web server config, and check it (`nginx -t`) before reloading. Do not touch the sync server itself.
 
 A note's id is its creation time, and never changes; `datetime_updated` decides which copy is newer. The ids a device had at its last sync are kept in the book's own settings (`tinta_synced_notes`), which is how a local deletion is told apart from a note that is new on the server.
+
+`clipsync.lua` runs first in every notes sync of an EPUB. It reads the book's clippings from `<sync server>/api/v1/clippings/<book id>` (the CrossPoint Sync protocol, version 2, served by the same add-on), turns each new one into a KOReader highlight by searching for its text (`clipsync.locate`), and uploads local highlights as clippings. A highlight's clipping id is kept in the annotation as `tinta_clip`. KOReader's text search does not match across a change of inline style, which is why `locate` has a second strategy; a match is only accepted when the text between the two points reads the same as the clipping. Do not send `start_offset` / `end_offset` or a non-zero `layout_signature` from KOReader: a CrossPoint reader would paint the highlight on the wrong words.
 
 ## Testing without a device
 

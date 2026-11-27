@@ -29,7 +29,7 @@ local notesync = {}
 -- Fields of a KOReader annotation that are worth sending. Page numbers are
 -- left out: they depend on the font and screen, so each device works out its own.
 local FIELDS = { "datetime", "datetime_updated", "drawer", "color", "text", "text_edited",
-    "note", "chapter", "page", "pos0", "pos1", "pboxes", "ext" }
+    "note", "chapter", "page", "pos0", "pos1", "pboxes", "ext", "tinta_clip" }
 
 local function now()
     return os.date("%Y-%m-%d %H:%M:%S")
@@ -79,8 +79,9 @@ function notesync.request(method, url, headers, body)
     local socket = require("socket")
     local socketutil = require("socketutil")
     local sink = {}
-    headers = headers or {}
-    headers["Accept"] = "application/json"
+    local given = headers or {}
+    headers = { ["Accept"] = "application/json" }
+    for name, value in pairs(given) do headers[name] = value end
     local request = { url = url, method = method, headers = headers, sink = ltn12.sink.table(sink) }
     if body then
         headers["Content-Type"] = "application/json"
@@ -115,6 +116,7 @@ function notesync.target(reader)
     return {
         url = server:gsub("/+$", "") .. "/tinta/notes/" .. digest,
         server = server,
+        digest = digest,
         headers = { ["x-auth-user"] = settings.username, ["x-auth-key"] = settings.userkey },
     }
 end
@@ -126,6 +128,25 @@ end
 
 local function kindOf(reader)
     return reader.rolling and "rolling" or "paging"
+end
+
+-- After highlights were added or taken away behind KOReader's back.
+local function refresh(reader)
+    reader.annotation:sortItems(reader.annotation.annotations)
+    reader.annotation:updatePageNumbers(true)
+    if reader.view and reader.view.resetHighlightBoxesCache then
+        pcall(reader.view.resetHighlightBoxesCache, reader.view)
+    end
+    -- the folded corner of a bookmarked page
+    if reader.bookmark and reader.rolling and reader.bookmark.onPosUpdate then
+        pcall(reader.bookmark.onPosUpdate, reader.bookmark)
+    elseif reader.bookmark and reader.bookmark.onPageUpdate and reader.getCurrentPage then
+        pcall(reader.bookmark.onPageUpdate, reader.bookmark, reader:getCurrentPage())
+    end
+    if reader.view and reader.view.footer and reader.view.footer.maybeUpdateFooter then
+        pcall(reader.view.footer.maybeUpdateFooter, reader.view.footer)
+    end
+    require("ui/uimanager"):setDirty(reader.dialog or reader, "ui")
 end
 
 -- Make the book's list match what the server answered. Returns what changed.
@@ -178,23 +199,7 @@ local function apply(reader, answer, kind)
         end
     end
 
-    if added + updated + removed > 0 then
-        annotation:sortItems(list)
-        annotation:updatePageNumbers(true)
-        if reader.view and reader.view.resetHighlightBoxesCache then
-            pcall(reader.view.resetHighlightBoxesCache, reader.view)
-        end
-        -- the folded corner of a bookmarked page
-        if reader.bookmark and reader.rolling and reader.bookmark.onPosUpdate then
-            pcall(reader.bookmark.onPosUpdate, reader.bookmark)
-        elseif reader.bookmark and reader.bookmark.onPageUpdate and reader.getCurrentPage then
-            pcall(reader.bookmark.onPageUpdate, reader.bookmark, reader:getCurrentPage())
-        end
-        if reader.view and reader.view.footer and reader.view.footer.maybeUpdateFooter then
-            pcall(reader.view.footer.maybeUpdateFooter, reader.view.footer)
-        end
-        require("ui/uimanager"):setDirty(reader.dialog or reader, "ui")
-    end
+    if added + updated + removed > 0 then refresh(reader) end
     return { added = added, updated = updated, removed = removed, skipped = skipped }
 end
 
@@ -209,6 +214,20 @@ function notesync.run(reader)
     local kind = kindOf(reader)
     local settings = reader.doc_settings
     local list = reader.annotation.annotations
+
+    -- First trade highlights with readers that keep them as "clippings"
+    -- (CrossPoint firmware). What that adds or removes here then travels on
+    -- to other KOReader devices with the notes below.
+    local clips = { ok = false }
+    if kind == "rolling" then
+        local fine, outcome = pcall(require("tinta/clipsync").run, reader, target, notesync.request)
+        if fine and type(outcome) == "table" then
+            clips = outcome
+        else
+            logger.warn("Tinta: clippings sync failed:", outcome)
+        end
+        if clips.ok and clips.added + clips.removed > 0 then refresh(reader) end
+    end
 
     -- what this device had at its last sync, to tell "deleted here" from "new there"
     local known = settings:readSetting("tinta_synced_notes")
@@ -264,7 +283,18 @@ function notesync.run(reader)
     end
     settings:saveSetting("tinta_synced_notes", synced)
     settings:delSetting("tinta_removed_notes")
-    result.ok, result.sent = true, sent
+    result.ok = true
+    if clips.ok then
+        -- what the clippings step brought in is passed on above, not news from here
+        -- (and what went up as a clipping is already counted as a note)
+        result.sent = math.max(0, sent - clips.added - clips.removed)
+        result.added = result.added + clips.added
+        result.removed = result.removed + clips.removed
+        result.skipped = result.skipped + clips.unplaced
+        result.clips = clips
+    else
+        result.sent = sent
+    end
     return result
 end
 
